@@ -88,13 +88,13 @@
     }
 
     function updateLayers(progress = getScrollProgress()) {
-        // Umbrales:
-        // Hero: 0% – 28.57% (0–2s)
-        // Tech: 28.57% – 80% (2–5.6s) → larga
+        // Umbrales ajustados:
+        // Hero: 0% – 36% (0–2.52s)
+        // Tech: 36% – 80% (2.52–5.6s)
         // Reserve: 80% – 100% (5.6–7s)
 
-        const heroEnd = 0.2857;       // 2/7 ≈ 0.2857
-        const reserveStart = 0.80;    // 5.6/7 = 0.80
+        const heroEnd = 0.36;       // 36% del scroll
+        const reserveStart = 0.80;  // 80% del scroll
 
         if (progress < heroEnd) {
             setActiveLayer(heroLayer);
