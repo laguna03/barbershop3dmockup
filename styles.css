@@ -321,6 +321,12 @@ body {
         overflow: hidden;
     }
 
+    .reserve {
+        flex-direction: column;
+        gap: 0;
+        padding: 5rem 1.25rem 2rem;
+    }
+
     .hero-left, .hero-right, .tech-left, .tech-right {
         max-width: 100%;
         margin: 0.75rem 0;
@@ -336,6 +342,21 @@ body {
     .tech-right {
         height: 45vh;
         width: 100%;
+        max-width: 24rem;
+    }
+
+    .reserve h2,
+    .reserve p,
+    .btn-reserve {
+        max-width: 100%;
+    }
+
+    .reserve h2 {
+        margin-bottom: 0.75rem;
+    }
+
+    .reserve p {
+        margin-bottom: 1.5rem;
     }
 
     .label {
@@ -359,6 +380,7 @@ body {
     .btn-reserve {
         padding: 1rem 2rem;
         font-size: 0.85rem;
+        text-align: center;
     }
 
     .footer-inner p {
