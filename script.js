@@ -3,8 +3,11 @@
 
     const video = document.getElementById('bg-video');
     const progressBar = document.getElementById('progress-bar');
+    const heroLayer = document.getElementById('hero-layer');
+    const techLayer = document.getElementById('tech-layer');
+    const reserveLayer = document.getElementById('reserve-layer');
 
-    // ===== 1. Ajuste de altura móvil =====
+    // ===== 1. Mobile Viewport Height Fix =====
     function setViewportHeight() {
         document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
     }
@@ -12,123 +15,31 @@
     window.addEventListener('resize', setViewportHeight, { passive: true });
     window.addEventListener('orientationchange', setViewportHeight, { passive: true });
 
-    // ===== 2. Lenis smooth scroll =====
-    const lenis = new Lenis({ duration: 1.2, touchMultiplier: 1.5 });
-
-    function rafTime(time) {
-        lenis.raf(time * 1000);
-        requestAnimationFrame(rafTime);
-    }
-    requestAnimationFrame(rafTime);
-
-    // ===== 3. Video scrubbing con mapeo de scroll =====
-    const CLIP_START = 0;
-    const CLIP_END = 7;
-
-    function clamp(value, min, max) {
-        return Math.min(Math.max(value, min), max);
-    }
-
-    function getScrollProgress() {
-        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-        if (maxScroll <= 0) return 0;
-        return clamp(window.scrollY / maxScroll, 0, 1);
-    }
-
-    function updateProgressBar(progress) {
-        if (!progressBar) return;
-        progressBar.style.width = `${(progress * 100).toFixed(2)}%`;
-    }
-
-    function handleScroll() {
-        const progress = getScrollProgress();
-        updateProgressBar(progress);
-        updateLayers(progress);
-    }
-
-    function handleResize() {
-        handleScroll();
-    }
-
-    let isSeeking = false;
-    let lastFrameTime = 0;
-    let seekingTimeout = null;
-
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-
-    function initializeVideoPosition() {
-        if (!video || !video.readyState) return;
-        video.pause();
-        video.currentTime = CLIP_START;
-    }
-
-    video.addEventListener('loadedmetadata', () => {
-        initializeVideoPosition();
+    // ===== 2. Lenis Smooth Scroll =====
+    const lenis = new Lenis({
+        duration: 1.0,
+        touchMultiplier: 1.2,
+        wheelMultiplier: 1.0,
+        smoothWheel: true,
+        smoothTouch: true
     });
 
-    video.addEventListener('seeking', () => {
-        isSeeking = true;
-        clearTimeout(seekingTimeout);
-        seekingTimeout = setTimeout(() => {
-            isSeeking = false;
-        }, 400);
-    });
-
-    video.addEventListener('seeked', () => {
-        isSeeking = false;
-        clearTimeout(seekingTimeout);
-    });
-
-    video.addEventListener('canplay', () => {
-        video.play().then(() => {
-            video.pause();
-            initializeVideoPosition();
-        }).catch(() => {
-            initializeVideoPosition();
-        });
-    });
-
-    function animateVideo(timestamp) {
-        if (lastFrameTime === 0) lastFrameTime = timestamp;
-
-        const delta = Math.min((timestamp - lastFrameTime) / 1000, 0.1);
-        lastFrameTime = timestamp;
-
-        const progress = getScrollProgress();
-        const targetTime = CLIP_START + progress * (CLIP_END - CLIP_START);
-
-        if (!isSeeking && video && video.readyState >= 2) {
-            const diff = targetTime - video.currentTime;
-            if (Math.abs(diff) > 0.008) {
-                const lerpFactor = Math.min(1, delta * 14);
-                video.currentTime += diff * lerpFactor;
-            }
-        }
-
-        updateProgressBar(progress);
-        updateLayers(progress);
-        requestAnimationFrame(animateVideo);
-    }
-
-    requestAnimationFrame(animateVideo);
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleResize, { passive: true });
-
-    // ===== 4. Visibilidad de capas =====
-    const heroLayer = document.getElementById('hero-layer');
-    const techLayer = document.getElementById('tech-layer');
-    const reserveLayer = document.getElementById('reserve-layer');
+    // ===== 3. Layer Management =====
+    let currentActiveLayer = null;
 
     function setActiveLayer(layer) {
+        if (currentActiveLayer === layer) return;
+        currentActiveLayer = layer;
         [heroLayer, techLayer, reserveLayer].forEach((l) => {
-            if (l === layer) l.classList.add('active');
-            else l.classList.remove('active');
+            if (l === layer) {
+                l.classList.add('active');
+            } else {
+                l.classList.remove('active');
+            }
         });
     }
 
-    function updateLayers(progress = getScrollProgress()) {
+    function updateLayers(progress) {
         const heroEnd = 0.36;
         const reserveStart = 0.80;
 
@@ -141,7 +52,102 @@
         }
     }
 
+    // ===== 4. High-Performance Video Scrubbing =====
+    const CLIP_START = 0;
+    const CLIP_END = 7;
+    const CLIP_DURATION = CLIP_END - CLIP_START;
+
+    let targetTime = CLIP_START;
+    let isSeeking = false;
+    let pendingTime = null;
+    let scrollProgress = 0;
+
+    if (video) {
+        video.muted = true;
+        video.defaultMuted = true;
+        video.playsInline = true;
+        video.controls = false;
+        video.setAttribute('webkit-playsinline', 'true');
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('x5-playsinline', 'true');
+        video.setAttribute('disablepictureinpicture', 'true');
+        video.setAttribute('disableremoteplayback', 'true');
+        video.setAttribute('controlslist', 'nodownload nofullscreen noremoteplayback noplaybackrate');
+    }
+
+    function applyVideoTime(time) {
+        if (!video || video.readyState < 1) return;
+
+        if (video.seeking) {
+            pendingTime = time;
+            return;
+        }
+
+        if (Math.abs(video.currentTime - time) > 0.012) {
+            if (typeof video.fastSeek === 'function') {
+                video.fastSeek(time);
+            } else {
+                video.currentTime = time;
+            }
+        }
+    }
+
+    if (video) {
+        video.addEventListener('loadedmetadata', () => {
+            video.pause();
+            video.currentTime = CLIP_START;
+        });
+
+        video.addEventListener('seeked', () => {
+            isSeeking = false;
+            if (pendingTime !== null) {
+                const nextTime = pendingTime;
+                pendingTime = null;
+                applyVideoTime(nextTime);
+            }
+        });
+
+        video.addEventListener('seeking', () => {
+            isSeeking = true;
+        });
+    }
+
+    // ===== 5. Synchronized Render Loop =====
+    lenis.on('scroll', (e) => {
+        scrollProgress = e.progress;
+        if (progressBar) {
+            progressBar.style.transform = `scaleX(${scrollProgress})`;
+        }
+        updateLayers(scrollProgress);
+    });
+
+    let lastTime = 0;
+
+    function renderLoop(time) {
+        lenis.raf(time);
+
+        if (lastTime === 0) lastTime = time;
+        const delta = Math.min((time - lastTime) / 1000, 0.1);
+        lastTime = time;
+
+        const desiredTime = CLIP_START + scrollProgress * CLIP_DURATION;
+        const diff = desiredTime - targetTime;
+
+        if (Math.abs(diff) > 0.002) {
+            const lerpFactor = Math.min(1, delta * 12);
+            targetTime += diff * lerpFactor;
+            applyVideoTime(targetTime);
+        }
+
+        requestAnimationFrame(renderLoop);
+    }
+
+    requestAnimationFrame(renderLoop);
+
+    // Initial setup
     setActiveLayer(heroLayer);
     updateLayers(0);
-    updateProgressBar(0);
+    if (progressBar) {
+        progressBar.style.transform = 'scaleX(0)';
+    }
 })();
