@@ -110,6 +110,10 @@
         video.addEventListener('seeking', () => {
             isSeeking = true;
         });
+
+        // Prevent any autoplay/native playback; video should only advance via scroll.
+        video.addEventListener('play', () => video.pause());
+        video.pause();
     }
 
     // ===== 5. Synchronized Render Loop =====
